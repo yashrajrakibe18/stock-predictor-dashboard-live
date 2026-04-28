@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StockSage AI — Indian Market Predictor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #050810; --surface: #0d1117; --card: #111827;
+      --border: rgba(255,255,255,0.07); --glow: #00f5c4; --glow2: #6c63ff;
+      --red: #ff4d6d; --green: #00f5c4; --yellow: #ffd166;
+      --text: #e8eaf0; --muted: #6b7280;
+      --mono: 'JetBrains Mono', monospace; --sans: 'Inter', sans-serif; --display: 'Syne', sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body { background: var(--bg); color: var(--text); font-family: var(--sans); min-height: 100vh; overflow-x: hidden; }
+    body::before {
+      content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background-image: linear-gradient(rgba(0,245,196,0.03) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(0,245,196,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* ── HEADER ── */
+    header {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(5,8,16,0.85); backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 2rem; display: flex; align-items: center;
+      justify-content: space-between; height: 64px;
+    }
+    .logo {
+      font-family: var(--display); font-size: 1.35rem; font-weight: 800;
+      background: linear-gradient(135deg, var(--glow), var(--glow2));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .header-meta { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); display: flex; gap: 1.5rem; align-items: center; }
+    .live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(1.4)} }
+
+    /* ── LOADING BANNER ── */
+    #loading-banner {
+      position: relative; z-index: 1;
+      background: linear-gradient(90deg, rgba(0,245,196,0.08), rgba(108,99,255,0.08));
+      border-bottom: 1px solid rgba(0,245,196,0.2);
+      padding: 0.75rem 2rem; display: flex; align-items: center;
+      justify-content: center; gap: 1rem; flex-wrap: wrap;
+    }
+    #loading-banner.hidden { display: none; }
+    .loading-text { font-family: var(--mono); font-size: 0.8rem; color: var(--glow); }
+    .progress-bar { width: 200px; height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--glow), var(--glow2)); border-radius: 2px; transition: width 0.5s ease; }
+    .spinner { width: 14px; height: 14px; border: 2px solid rgba(0,245,196,0.2); border-top-color: var(--glow); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── HERO ── */
+    .hero { position: relative; z-index: 1; padding: 4rem 2rem 2rem; text-align: center; }
+    .hero h1 { font-family: var(--display); font-size: clamp(2.2rem,5vw,4rem); font-weight: 800; line-height: 1.1; letter-spacing: -1px; margin-bottom: 0.75rem; }
+    .hero h1 span { background: linear-gradient(135deg, var(--glow), var(--glow2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .hero p { color: var(--muted); font-size: 1rem; max-width: 500px; margin: 0 auto 2.5rem; line-height: 1.6; }
+
+    .summary-strip { display: flex; justify-content: center; gap: 2rem; flex-wrap: wrap; margin-bottom: 3rem; }
+    .stat-pill { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 0.5rem 1.25rem; font-family: var(--mono); font-size: 0.78rem; display: flex; align-items: center; gap: 0.5rem; }
+    .stat-pill .label { color: var(--muted); }
+    .stat-pill .val { color: var(--text); font-weight: 600; }
+
+    /* ── SEARCH + TABS ── */
+    .search-bar { position: relative; z-index: 1; max-width: 420px; margin: 0 auto 2rem; }
+    .search-bar input { width: 100%; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 0.85rem 1.25rem 0.85rem 3rem; color: var(--text); font-family: var(--sans); font-size: 0.9rem; outline: none; transition: border-color 0.2s; }
+    .search-bar input:focus { border-color: var(--glow); }
+    .search-bar input::placeholder { color: var(--muted); }
+    .search-icon { position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--muted); }
+    .filter-tabs { display: flex; justify-content: center; gap: 0.5rem; margin-bottom: 2rem; flex-wrap: wrap; }
+    .tab-btn { background: var(--card); border: 1px solid var(--border); border-radius: 8px; color: var(--muted); cursor: pointer; font-family: var(--mono); font-size: 0.75rem; padding: 0.4rem 0.9rem; transition: all 0.2s; letter-spacing: 0.5px; }
+    .tab-btn:hover, .tab-btn.active { color: var(--glow); border-color: rgba(0,245,196,0.3); background: rgba(0,245,196,0.07); }
+
+    /* ── GRID + CARDS ── */
+    .main { position: relative; z-index: 1; padding: 0 1.5rem 4rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.25rem; max-width: 1300px; margin: 0 auto; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; cursor: pointer; transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s; position: relative; overflow: hidden; }
+    .card::before { content: ''; position: absolute; top:0;left:0;right:0; height:2px; background: linear-gradient(90deg,var(--glow),var(--glow2)); opacity:0; transition: opacity 0.2s; }
+    .card:hover { transform: translateY(-3px); border-color: rgba(0,245,196,0.25); box-shadow: 0 12px 40px rgba(0,245,196,0.07); }
+    .card:hover::before { opacity: 1; }
+    .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.25rem; }
+    .ticker-badge { font-family: var(--mono); font-size: 0.72rem; font-weight: 700; background: rgba(0,245,196,0.1); color: var(--glow); border: 1px solid rgba(0,245,196,0.2); border-radius: 6px; padding: 0.2rem 0.5rem; }
+    .stock-name { font-family: var(--display); font-size: 1rem; font-weight: 700; margin-top: 0.4rem; }
+    .signal { font-family: var(--mono); font-size: 0.75rem; font-weight: 700; border-radius: 8px; padding: 0.3rem 0.75rem; letter-spacing: 1px; }
+    .signal.BUY  { background: rgba(0,245,196,0.12); color: var(--green); border: 1px solid rgba(0,245,196,0.3); }
+    .signal.SELL { background: rgba(255,77,109,0.12); color: var(--red);   border: 1px solid rgba(255,77,109,0.3); }
+    .signal.HOLD { background: rgba(255,209,102,0.12); color: var(--yellow); border: 1px solid rgba(255,209,102,0.3); }
+    .price-row { display: flex; align-items: baseline; gap: 0.75rem; margin-bottom: 0.5rem; }
+    .price-current { font-family: var(--mono); font-size: 1.6rem; font-weight: 700; }
+    .price-predicted { font-family: var(--mono); font-size: 0.9rem; color: var(--muted); }
+    .pct-change { font-family: var(--mono); font-size: 0.8rem; font-weight: 600; }
+    .pct-change.pos { color: var(--green); } .pct-change.neg { color: var(--red); } .pct-change.neu { color: var(--yellow); }
+    .metric-row { display: flex; gap: 1rem; margin-top: 1rem; font-family: var(--mono); font-size: 0.72rem; }
+    .metric { display: flex; flex-direction: column; gap: 0.2rem; }
+    .metric .mlabel { color: var(--muted); } .metric .mval { color: var(--text); font-weight: 600; }
+    .updated { margin-top: 1rem; font-size: 0.68rem; color: var(--muted); font-family: var(--mono); }
+
+    /* ── EMPTY STATE ── */
+    .empty-state { text-align: center; padding: 4rem 2rem; font-family: var(--mono); color: var(--muted); }
+    .empty-state .big { font-size: 3rem; margin-bottom: 1rem; }
+    .empty-state p { font-size: 0.85rem; line-height: 1.8; }
+
+    /* ── MODAL ── */
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(5,8,16,0.92); backdrop-filter: blur(12px); z-index: 200; align-items: center; justify-content: center; padding: 1rem; }
+    .modal-overlay.open { display: flex; }
+    .modal { background: var(--card); border: 1px solid var(--border); border-radius: 20px; width: 100%; max-width: 860px; max-height: 90vh; overflow-y: auto; padding: 2rem; position: relative; animation: slideUp 0.25s ease; }
+    @keyframes slideUp { from{transform:translateY(30px);opacity:0} to{transform:translateY(0);opacity:1} }
+    .modal-close { position: absolute; top: 1.25rem; right: 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--muted); cursor: pointer; font-size: 1.1rem; width: 34px; height: 34px; display: grid; place-items: center; transition: color 0.2s; }
+    .modal-close:hover { color: var(--text); }
+    .modal-header { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+    .modal-title { font-family: var(--display); font-size: 1.5rem; font-weight: 800; }
+    .modal-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0.75rem; margin-bottom: 1.75rem; }
+    .mstat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 0.85rem; }
+    .mstat .ms-label { font-family: var(--mono); font-size: 0.65rem; color: var(--muted); margin-bottom: 0.3rem; }
+    .mstat .ms-val { font-family: var(--mono); font-size: 1rem; font-weight: 700; }
+    .chart-wrap { position: relative; height: 280px; margin-bottom: 1rem; }
+    .chart-label { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); margin-bottom: 0.5rem; }
+
+    footer { position: relative; z-index: 1; text-align: center; padding: 2rem; font-size: 0.75rem; color: var(--muted); font-family: var(--mono); border-top: 1px solid var(--border); }
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: var(--bg); } ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">⚡ StockSage AI</div>
+  <div class="header-meta">
+    <span><span class="live-dot"></span> Live Predictions</span>
+    <span>NSE/BSE India</span>
+    <span id="clock">--:--:--</span>
+  </div>
+</header>
+
+<!-- LOADING BANNER -->
+<div id="loading-banner" {% if ready %}class="hidden"{% endif %}>
+  <div class="spinner"></div>
+  <div class="loading-text" id="loading-text">
+    Training models… <span id="progress-text">{{ progress }}/{{ total }}</span>
+  </div>
+  <div class="progress-bar">
+    <div class="progress-fill" id="progress-fill" style="width: {{ (progress/total*100)|int if total else 0 }}%"></div>
+  </div>
+</div>
+
+<!-- HERO -->
+<section class="hero">
+  <h1>AI-Powered<br /><span>Stock Predictions</span></h1>
+  <p>Ridge Regression + technical indicators trained on 5 years of data.<br />Real-time Buy / Sell / Hold signals for top Indian stocks.</p>
+  <div class="summary-strip">
+    <div class="stat-pill"><span class="label">Stocks Tracked</span><span class="val" id="total-stocks">{{ stocks|length }}</span></div>
+    <div class="stat-pill"><span class="label">BUY Signals</span><span class="val" id="buy-count" style="color:var(--green)">{{ stocks|selectattr('recommendation','eq','BUY')|list|length }}</span></div>
+    <div class="stat-pill"><span class="label">SELL Signals</span><span class="val" id="sell-count" style="color:var(--red)">{{ stocks|selectattr('recommendation','eq','SELL')|list|length }}</span></div>
+    <div class="stat-pill"><span class="label">HOLD Signals</span><span class="val" id="hold-count" style="color:var(--yellow)">{{ stocks|selectattr('recommendation','eq','HOLD')|list|length }}</span></div>
+  </div>
+</section>
+
+<div class="main">
+  <div class="search-bar">
+    <span class="search-icon">🔍</span>
+    <input type="text" id="search" placeholder="Search stock name or ticker…" oninput="filterCards()" />
+  </div>
+  <div class="filter-tabs">
+    <button class="tab-btn active" onclick="setFilter('ALL',this)">ALL</button>
+    <button class="tab-btn" onclick="setFilter('BUY',this)">📈 BUY</button>
+    <button class="tab-btn" onclick="setFilter('SELL',this)">📉 SELL</button>
+    <button class="tab-btn" onclick="setFilter('HOLD',this)">⏸ HOLD</button>
+  </div>
+
+  <div class="grid" id="cards-grid">
+    {% if stocks %}
+      {% for s in stocks %}
+      <div class="card" data-ticker="{{ s.ticker }}" data-name="{{ s.name }}" data-signal="{{ s.recommendation }}" onclick="openModal('{{ s.ticker }}')">
+        <div class="card-header">
+          <div>
+            <div class="ticker-badge">{{ s.ticker }}</div>
+            <div class="stock-name">{{ s.name }}</div>
+          </div>
+          <div class="signal {{ s.recommendation }}">
+            {% if s.recommendation == 'BUY' %}📈{% elif s.recommendation == 'SELL' %}📉{% else %}⏸{% endif %}
+            {{ s.recommendation }}
+          </div>
+        </div>
+        <div class="price-row">
+          <div class="price-current">₹{{ "{:,.2f}".format(s.current_price) }}</div>
+          <div class="pct-change {% if s.pct_change > 0 %}pos{% elif s.pct_change < 0 %}neg{% else %}neu{% endif %}">
+            {% if s.pct_change > 0 %}+{% endif %}{{ s.pct_change }}%
+          </div>
+        </div>
+        <div class="price-predicted">7-day target → ₹{{ "{:,.2f}".format(s.predicted_price) }}</div>
+        <div class="metric-row">
+          <div class="metric"><span class="mlabel">RMSE</span><span class="mval">{{ s.rmse }}</span></div>
+          <div class="metric"><span class="mlabel">MAE</span><span class="mval">{{ s.mae }}</span></div>
+        </div>
+        <div class="updated">Updated: {{ s.last_updated }}</div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state" id="empty-state" style="grid-column:1/-1">
+        <div class="big">⚙️</div>
+        <p>Models are training in the background.<br />This takes about 2–3 minutes on first load.<br />The page will refresh automatically.</p>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- MODAL -->
+<div class="modal-overlay" id="modal-overlay" onclick="closeModalOut(event)">
+  <div class="modal" id="modal-box">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div class="modal-header" id="modal-header"></div>
+    <div class="modal-stats" id="modal-stats"></div>
+    <div class="chart-label">Price History (180 days) + 7-Day Forecast</div>
+    <div class="chart-wrap"><canvas id="modal-chart"></canvas></div>
+  </div>
+</div>
+
+<footer>StockSage AI · Ridge Regression + Python · ⚠️ Not financial advice. Educational purposes only.</footer>
+
+<script>
+  // Clock
+  (function tick(){ document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-IN'); setTimeout(tick,1000); })();
+
+  // ── LIVE POLLING while models are still training ──────────────────────────
+  let isReady = {{ 'true' if ready else 'false' }};
+
+  function pollStatus() {
+    if (isReady) return;
+    fetch('/api/status')
+      .then(r => r.json())
+      .then(d => {
+        const pct = d.total > 0 ? Math.round(d.progress / d.total * 100) : 0;
+        document.getElementById('progress-fill').style.width = pct + '%';
+        document.getElementById('progress-text').textContent = d.progress + '/' + d.total;
+        if (d.ready) {
+          isReady = true;
+          // reload page to show all cards
+          location.reload();
+        } else {
+          setTimeout(pollStatus, 3000);
+        }
+      })
+      .catch(() => setTimeout(pollStatus, 5000));
+  }
+
+  if (!isReady) setTimeout(pollStatus, 3000);
+
+  // ── FILTER ────────────────────────────────────────────────────────────────
+  let currentFilter = 'ALL';
+  function setFilter(f, el) {
+    currentFilter = f;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    el.classList.add('active');
+    filterCards();
+  }
+  function filterCards() {
+    const q = document.getElementById('search').value.toLowerCase();
+    document.querySelectorAll('#cards-grid .card').forEach(card => {
+      const matchQ = card.dataset.name.toLowerCase().includes(q) || card.dataset.ticker.toLowerCase().includes(q);
+      const matchF = currentFilter === 'ALL' || card.dataset.signal === currentFilter;
+      card.style.display = matchQ && matchF ? '' : 'none';
+    });
+  }
+
+  // ── MODAL ─────────────────────────────────────────────────────────────────
+  let chartInstance = null;
+  function openModal(ticker) {
+    fetch(`/api/stock/${ticker}`).then(r => r.json()).then(renderModal);
+    document.getElementById('modal-overlay').classList.add('open');
+  }
+  function closeModal() { document.getElementById('modal-overlay').classList.remove('open'); }
+  function closeModalOut(e) { if (e.target === document.getElementById('modal-overlay')) closeModal(); }
+
+  const sigIcon  = { BUY:'📈', SELL:'📉', HOLD:'⏸' };
+  const sigColor = { BUY:'var(--green)', SELL:'var(--red)', HOLD:'var(--yellow)' };
+
+  function renderModal(d) {
+    document.getElementById('modal-header').innerHTML = `
+      <div><div class="ticker-badge">${d.ticker}</div><div class="modal-title">${d.name}</div></div>
+      <div class="signal ${d.recommendation}">${sigIcon[d.recommendation]} ${d.recommendation}</div>`;
+
+    const vol = d.avg_volume ? (d.avg_volume/1e5).toFixed(2)+'L' : 'N/A';
+    const pctSign = d.pct_change > 0 ? '+' : '';
+    document.getElementById('modal-stats').innerHTML = `
+      <div class="mstat"><div class="ms-label">CURRENT</div><div class="ms-val">₹${d.current_price.toLocaleString('en-IN')}</div></div>
+      <div class="mstat"><div class="ms-label">7-DAY TARGET</div><div class="ms-val" style="color:${sigColor[d.recommendation]}">₹${d.predicted_price.toLocaleString('en-IN')}</div></div>
+      <div class="mstat"><div class="ms-label">CHANGE</div><div class="ms-val" style="color:${sigColor[d.recommendation]}">${pctSign}${d.pct_change}%</div></div>
+      <div class="mstat"><div class="ms-label">52W HIGH</div><div class="ms-val">₹${d.high_52w.toLocaleString('en-IN')}</div></div>
+      <div class="mstat"><div class="ms-label">52W LOW</div><div class="ms-val">₹${d.low_52w.toLocaleString('en-IN')}</div></div>
+      <div class="mstat"><div class="ms-label">AVG VOL (30D)</div><div class="ms-val">${vol}</div></div>
+      <div class="mstat"><div class="ms-label">RMSE</div><div class="ms-val">${d.rmse}</div></div>
+      <div class="mstat"><div class="ms-label">MAE</div><div class="ms-val">${d.mae}</div></div>`;
+
+    if (chartInstance) chartInstance.destroy();
+    const histL = d.hist_dates.map(x => x.slice(5));
+    const futL  = d.future_dates.map(x => x.slice(5));
+    const allL  = [...histL, ...futL];
+    const histD = [...d.hist_prices, ...Array(futL.length).fill(null)];
+    const futD  = [...Array(histL.length).fill(null), ...d.future_prices];
+
+    chartInstance = new Chart(document.getElementById('modal-chart').getContext('2d'), {
+      type: 'line',
+      data: {
+        labels: allL,
+        datasets: [
+          { label:'Historical Close', data:histD, borderColor:'rgba(108,99,255,0.8)', backgroundColor:'rgba(108,99,255,0.05)', borderWidth:1.5, pointRadius:0, fill:true, tension:0.3 },
+          { label:'7-Day Forecast',   data:futD,  borderColor:'rgba(0,245,196,0.9)',  backgroundColor:'rgba(0,245,196,0.08)', borderWidth:2, borderDash:[5,3], pointRadius:4, pointBackgroundColor:'rgba(0,245,196,1)', fill:true, tension:0.3 },
+        ],
+      },
+      options: {
+        responsive:true, maintainAspectRatio:false,
+        interaction:{mode:'index',intersect:false},
+        plugins:{
+          legend:{ labels:{ color:'#9ca3af', font:{family:"'JetBrains Mono'"}, boxWidth:12 } },
+          tooltip:{ backgroundColor:'#111827', borderColor:'rgba(255,255,255,0.1)', borderWidth:1, titleColor:'#9ca3af', bodyColor:'#e8eaf0', bodyFont:{family:"'JetBrains Mono'"}, callbacks:{ label: ctx => ctx.raw!=null ? '₹'+ctx.raw.toLocaleString('en-IN') : '' } },
+        },
+        scales:{
+          x:{ ticks:{color:'#4b5563',font:{family:"'JetBrains Mono'",size:10},maxTicksLimit:12}, grid:{color:'rgba(255,255,255,0.04)'} },
+          y:{ ticks:{color:'#4b5563',font:{family:"'JetBrains Mono'",size:10},callback:v=>'₹'+v.toLocaleString('en-IN')}, grid:{color:'rgba(255,255,255,0.04)'} },
+        },
+      },
+    });
+  }
+</script>
+</body>
+</html>
